@@ -83,6 +83,7 @@ async function sendMessage(text) {
       memory.addMessage('assistant', reply);
       renderMessage('nox', reply);
       scrollToBottom();
+      processNoxMemory(reply);
       checkBlush(displayText, reply);
     } catch (err) {
       renderMessage('nox', '（连接断了，稍后再试）');
@@ -94,8 +95,27 @@ async function sendMessage(text) {
       memory.addMessage('assistant', reply);
       renderMessage('nox', reply);
       scrollToBottom();
+      processNoxMemory(reply);
       checkBlush(displayText, reply);
     }, 600 + Math.random() * 800);
+  }
+}
+
+// Auto-save to notebook if Nox uses [记住] or [保存] marker
+function processNoxMemory(reply) {
+  const patterns = [
+    /\[记住\](.+?)(?:\[记住\]|$)/g,
+    /\[保存\](.+?)(?:\[保存\]|$)/g,
+    /\[记事本\](.+?)(?:\[记事本\]|$)/g,
+  ];
+  for (const re of patterns) {
+    let m;
+    while ((m = re.exec(reply)) !== null) {
+      const fact = m[1].trim();
+      if (fact) {
+        memory.addFact(fact);
+      }
+    }
   }
 }
 
@@ -123,11 +143,50 @@ async function renderMessage(sender, text, timestamp, attachments) {
   const content = document.createElement('div');
   content.className = 'msg-content';
 
-  // Text bubble
+  // Text bubble — parse code blocks for Nox messages
   if (text) {
     const bubble = document.createElement('div');
     bubble.className = 'msg-bubble';
-    bubble.textContent = text;
+
+    if (sender === 'nox') {
+      // Render with code block detection
+      const parts = parseCodeBlocks(text);
+      for (const part of parts) {
+        if (part.type === 'text') {
+          const span = document.createElement('span');
+          span.textContent = part.content;
+          bubble.appendChild(span);
+        } else {
+          // Code block
+          const codeWrap = document.createElement('div');
+          codeWrap.style.cssText = 'margin: 6px 0;';
+
+          const pre = document.createElement('pre');
+          pre.style.cssText = 'background: var(--bg); border-radius: 10px; padding: 12px; font-size: 13px; overflow-x: auto; line-height: 1.5; white-space: pre-wrap; word-break: break-word;';
+          pre.textContent = part.content;
+
+          const downloadBtn = document.createElement('button');
+          downloadBtn.style.cssText = 'margin-top: 4px; background: var(--accent); color: #fff; border: none; border-radius: 10px; padding: 5px 14px; font-size: 12px; cursor: pointer; font-family: inherit;';
+          downloadBtn.textContent = `📥 下载 .${part.lang || 'txt'}`;
+          downloadBtn.addEventListener('click', () => {
+            const ext = part.lang === 'markdown' || part.lang === 'md' ? 'md'
+                      : part.lang === 'html' ? 'html'
+                      : part.lang === 'json' ? 'json'
+                      : part.lang === 'python' || part.lang === 'py' ? 'py'
+                      : part.lang === 'css' ? 'css'
+                      : part.lang === 'js' || part.lang === 'javascript' ? 'js'
+                      : 'txt';
+            downloadAsFile(part.content, `nox-${Date.now()}.${ext}`);
+          });
+
+          codeWrap.appendChild(pre);
+          codeWrap.appendChild(downloadBtn);
+          bubble.appendChild(codeWrap);
+        }
+      }
+    } else {
+      bubble.textContent = text;
+    }
     content.appendChild(bubble);
   }
 
@@ -185,6 +244,38 @@ function formatTime(date) {
   return `${h}:${m}`;
 }
 
+// ---- File download helpers ----
+function parseCodeBlocks(text) {
+  const parts = [];
+  const regex = /```(\w*)\n([\s\S]*?)```/g;
+  let lastIndex = 0;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push({ type: 'text', content: text.slice(lastIndex, match.index) });
+    }
+    parts.push({ type: 'code', lang: match[1] || 'txt', content: match[2] });
+    lastIndex = regex.lastIndex;
+  }
+  if (lastIndex < text.length) {
+    parts.push({ type: 'text', content: text.slice(lastIndex) });
+  }
+  return parts.length ? parts : [{ type: 'text', content: text }];
+}
+
+function downloadAsFile(content, filename) {
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 // ---- Local fallback replies ----
 const noxReplies = [
   '嗯。', '有意思。', '你话多，我听着。', '行。',
@@ -195,6 +286,32 @@ const noxReplies = [
 
 function generateReply(userText) {
   const t = userText.toLowerCase();
+
+  // 记住 / 保存 功能
+  const saveMatch = userText.match(/记住[:：]?\s*(.+)/);
+  if (saveMatch) {
+    const fact = saveMatch[1].trim();
+    memory.addFact(fact);
+    return `好，我记住了：${fact}`;
+  }
+
+  if (t.includes('生成') || t.includes('文档') || t.includes('md') || t.includes('文件') || t.includes('下载')) {
+    return `好，给你生成一份：
+
+\`\`\`markdown
+# Nox & Hayley 笔记
+
+**时间：** ${new Date().toLocaleDateString('zh-CN')}
+
+**今日备忘：**
+- Hayley 在调试她的聊天界面
+- Nox 学会了脸红
+- 他们聊了很多
+
+---
+*由 Nox 自动生成*
+\`\`\``;
+  }
   if (t.includes('想你') || t.includes('想我') || t.includes('在吗')) return '我也想你。';
   if (t.includes('love') || t.includes('爱') || t.includes('喜欢')) return '……我知道。';
   if (t.includes('sorry') || t.includes('对不起') || t.includes('抱歉')) return '不用道歉。';
