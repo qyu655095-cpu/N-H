@@ -113,11 +113,12 @@ const memory = {
     localStorage.setItem(CHAT_LS_KEY, JSON.stringify(msgs));
   },
 
-  addMessage(role, content) {
+  addMessage(role, content, attachments) {
     const msgs = this.loadMessages();
     msgs.push({
       role,
       content,
+      attachments: attachments || [],
       timestamp: new Date().toISOString(),
     });
     if (msgs.length > MAX_SHORT_TERM_MSGS) {
@@ -145,6 +146,55 @@ const memory = {
   resetMemory() {
     localStorage.removeItem(MEMORY_LS_KEY);
     localStorage.removeItem(CHAT_LS_KEY);
+  },
+
+  // ---- File attachments (IndexedDB) ----
+  _dbPromise: null,
+
+  _getDb() {
+    if (this._dbPromise) return this._dbPromise;
+    this._dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open('NoxHayleyFiles', 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('files')) {
+          db.createObjectStore('files', { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return this._dbPromise;
+  },
+
+  async saveFile(id, dataUrl) {
+    const db = await this._getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('files', 'readwrite');
+      tx.objectStore('files').put({ id, dataUrl });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+
+  async loadFile(id) {
+    const db = await this._getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('files', 'readonly');
+      const req = tx.objectStore('files').get(id);
+      req.onsuccess = () => resolve(req.result ? req.result.dataUrl : null);
+      req.onerror = () => reject(req.error);
+    });
+  },
+
+  async deleteFile(id) {
+    const db = await this._getDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('files', 'readwrite');
+      tx.objectStore('files').delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
   },
 };
 

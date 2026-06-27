@@ -14,6 +14,12 @@ const themeToggle = document.getElementById('themeToggle');
 const blush = document.getElementById('blush');
 const breathBar = document.querySelector('.breath-circle');
 
+// File upload
+const fileInput = document.getElementById('fileInput');
+const attachBtn = document.getElementById('attachBtn');
+const attachPreview = document.getElementById('attachPreview');
+let pendingAttachments = []; // { id, name, type, isImage }
+
 // Settings panel
 const settingsOverlay = document.getElementById('settingsOverlay');
 const settingsToggle = document.getElementById('settingsToggle');
@@ -40,46 +46,55 @@ let isApiMode = false;
 // ============================
 
 // Load existing messages from localStorage on startup
-function loadChatHistory() {
+async function loadChatHistory() {
   const msgs = memory.loadMessages();
-  msgs.forEach(m => {
+  for (const m of msgs) {
     const sender = m.role === 'user' ? 'hayley' : 'nox';
-    renderMessage(sender, m.content, m.timestamp);
-  });
+    await renderMessage(sender, m.content, m.timestamp, m.attachments);
+  }
   scrollToBottom();
 }
 
 // ---- Send message (overloaded) ----
 async function sendMessage(text) {
-  if (!text.trim()) return;
+  if (!text.trim() && pendingAttachments.length === 0) return;
 
-  // Save & render user message
-  memory.addMessage('user', text.trim());
-  renderMessage('hayley', text.trim());
+  const msgText = text.trim();
+
+  // Save attachment data to IndexedDB first, then clear pending
+  const attachMeta = [];
+  for (const att of pendingAttachments) {
+    await memory.saveFile(att.id, att.dataUrl);
+    attachMeta.push({ id: att.id, name: att.name, type: att.type, isImage: att.isImage });
+  }
+  clearPendingAttachments();
+
+  const displayText = msgText || (attachMeta.length ? '[附件]' : '');
+  memory.addMessage('user', displayText, attachMeta);
+
+  await renderMessage('hayley', displayText, null, attachMeta);
   chatInput.value = '';
   chatInput.style.height = 'auto';
   scrollToBottom();
 
   if (isApiMode && window.deepseekApiKey) {
-    // Real API reply
     try {
-      const reply = await callDeepSeek(text.trim());
+      const reply = await callDeepSeek(displayText);
       memory.addMessage('assistant', reply);
       renderMessage('nox', reply);
       scrollToBottom();
-      checkBlush(text, reply);
+      checkBlush(displayText, reply);
     } catch (err) {
       renderMessage('nox', '（连接断了，稍后再试）');
       scrollToBottom();
     }
   } else {
-    // Local random reply fallback
     setTimeout(() => {
-      const reply = generateReply(text);
+      const reply = generateReply(displayText);
       memory.addMessage('assistant', reply);
       renderMessage('nox', reply);
       scrollToBottom();
-      checkBlush(text, reply);
+      checkBlush(displayText, reply);
     }, 600 + Math.random() * 800);
   }
 }
@@ -95,7 +110,7 @@ function checkBlush(userText, noxReply) {
   }
 }
 
-function renderMessage(sender, text, timestamp) {
+async function renderMessage(sender, text, timestamp, attachments) {
   const row = document.createElement('div');
   row.className = `message-row ${sender}`;
 
@@ -108,10 +123,41 @@ function renderMessage(sender, text, timestamp) {
   const content = document.createElement('div');
   content.className = 'msg-content';
 
-  const bubble = document.createElement('div');
-  bubble.className = 'msg-bubble';
-  bubble.textContent = text;
+  // Text bubble
+  if (text) {
+    const bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
+    bubble.textContent = text;
+    content.appendChild(bubble);
+  }
 
+  // Attachments
+  if (attachments && attachments.length > 0) {
+    for (const att of attachments) {
+      const dataUrl = await memory.loadFile(att.id);
+      if (!dataUrl) continue;
+      const wrap = document.createElement('div');
+      wrap.className = 'msg-attachment';
+      if (att.isImage) {
+        const img = document.createElement('img');
+        img.src = dataUrl;
+        img.alt = att.name;
+        img.loading = 'lazy';
+        wrap.appendChild(img);
+      } else {
+        const link = document.createElement('a');
+        link.className = 'file-link';
+        link.href = dataUrl;
+        link.download = att.name;
+        link.target = '_blank';
+        link.innerHTML = `📎 ${att.name}`;
+        wrap.appendChild(link);
+      }
+      content.appendChild(wrap);
+    }
+  }
+
+  // Timestamp
   const time = document.createElement('span');
   time.className = 'msg-time';
   if (timestamp) {
@@ -120,9 +166,8 @@ function renderMessage(sender, text, timestamp) {
   } else {
     time.textContent = formatTime(new Date());
   }
-
-  content.appendChild(bubble);
   content.appendChild(time);
+
   row.appendChild(avatar);
   row.appendChild(content);
   messagesEl.appendChild(row);
@@ -235,6 +280,55 @@ chatInput.addEventListener('keydown', (e) => {
 sendBtn.addEventListener('click', () => {
   sendMessage(chatInput.value);
 });
+
+// ============================
+// File Upload
+// ============================
+
+attachBtn.addEventListener('click', () => {
+  fileInput.click();
+});
+
+fileInput.addEventListener('change', () => {
+  const files = Array.from(fileInput.files);
+  for (const file of files) {
+    const id = 'att_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+    const isImage = file.type.startsWith('image/');
+    pendingAttachments.push({ id, name: file.name, type: file.type, isImage });
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const att = pendingAttachments.find(a => a.id === id);
+      if (att) att.dataUrl = e.target.result;
+      renderAttachPreview();
+    };
+    reader.readAsDataURL(file);
+  }
+  fileInput.value = '';
+});
+
+function renderAttachPreview() {
+  const pending = pendingAttachments.filter(a => a.dataUrl);
+  if (pending.length === 0) {
+    attachPreview.innerHTML = '';
+    return;
+  }
+  const last = pending[pending.length - 1];
+  if (last.isImage) {
+    attachPreview.innerHTML = `<img src="${last.dataUrl}" alt="preview" />`;
+  } else {
+    attachPreview.innerHTML = `<span class="file-chip">📎 ${last.name}</span>`;
+  }
+  attachPreview.innerHTML += `<button class="remove-attach" id="removeAttach">✕</button>`;
+  const rm = document.getElementById('removeAttach');
+  if (rm) rm.addEventListener('click', clearPendingAttachments);
+}
+
+function clearPendingAttachments() {
+  pendingAttachments = [];
+  attachPreview.innerHTML = '';
+  fileInput.value = '';
+}
 
 // ============================
 // Settings Panel
@@ -401,8 +495,10 @@ async function callDeepSeek(userMessage) {
 // Init
 // ============================
 
-loadChatHistory();
-scrollToBottom();
+(async function init() {
+  await loadChatHistory();
+  scrollToBottom();
+})();
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
