@@ -1,5 +1,5 @@
 // Nox & Hayley — Service Worker
-const CACHE = 'nox-hayley-v2'; // bump to force refresh
+const CACHE = 'nox-hayley-v3'; // force refresh
 
 self.addEventListener('install', (e) => {
   e.waitUntil(

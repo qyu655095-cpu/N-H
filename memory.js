@@ -148,10 +148,16 @@ const memory = {
     localStorage.removeItem(CHAT_LS_KEY);
   },
 
-  // ---- File attachments (IndexedDB) ----
+  // ---- File attachments (IndexedDB, fallback to memory-only) ----
   _dbPromise: null,
+  _dbAvailable: true,
 
   _getDb() {
+    if (!this._dbAvailable) return Promise.reject(new Error('IndexedDB unavailable'));
+    if (!window.indexedDB) {
+      this._dbAvailable = false;
+      return Promise.reject(new Error('IndexedDB not supported'));
+    }
     if (this._dbPromise) return this._dbPromise;
     this._dbPromise = new Promise((resolve, reject) => {
       const req = indexedDB.open('NoxHayleyFiles', 1);
@@ -162,39 +168,54 @@ const memory = {
         }
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      req.onerror = () => {
+        this._dbAvailable = false;
+        reject(req.error);
+      };
     });
     return this._dbPromise;
   },
 
   async saveFile(id, dataUrl) {
-    const db = await this._getDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('files', 'readwrite');
-      tx.objectStore('files').put({ id, dataUrl });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    try {
+      const db = await this._getDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('files', 'readwrite');
+        tx.objectStore('files').put({ id, dataUrl });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch {
+      // Fallback silently — file just won't persist
+    }
   },
 
   async loadFile(id) {
-    const db = await this._getDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('files', 'readonly');
-      const req = tx.objectStore('files').get(id);
-      req.onsuccess = () => resolve(req.result ? req.result.dataUrl : null);
-      req.onerror = () => reject(req.error);
-    });
+    try {
+      const db = await this._getDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('files', 'readonly');
+        const req = tx.objectStore('files').get(id);
+        req.onsuccess = () => resolve(req.result ? req.result.dataUrl : null);
+        req.onerror = () => reject(req.error);
+      });
+    } catch {
+      return null;
+    }
   },
 
   async deleteFile(id) {
-    const db = await this._getDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('files', 'readwrite');
-      tx.objectStore('files').delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    try {
+      const db = await this._getDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('files', 'readwrite');
+        tx.objectStore('files').delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch {
+      // Fallback silently
+    }
   },
 };
 
