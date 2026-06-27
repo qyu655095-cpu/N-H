@@ -9,6 +9,7 @@ self.addEventListener('install', (e) => {
         '/index.html',
         '/style.css',
         '/app.js',
+        '/memory.js',
         '/manifest.json',
         '/images/Nox头像.jpg',
         '/images/Hayley头像.jpg',

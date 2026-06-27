@@ -613,10 +613,16 @@ async function callDeepSeek(userMessage) {
 // ============================
 
 (async function init() {
-  await loadChatHistory();
-  scrollToBottom();
+  try {
+    await loadChatHistory();
+    scrollToBottom();
+  } catch (e) {
+    console.error('Init error:', e);
+  }
 })();
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js').catch((e) => {
+    console.warn('SW registration failed:', e);
+  });
 }
