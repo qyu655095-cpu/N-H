@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#6BA5C7" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Nox & Hayley" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="images/Hayley头像.jpg" />
+  <title>Nox & Hayley</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ===== Header ===== -->
+  <header class="chat-header">
+    <div class="header-avatar-wrapper">
+      <img src="images/Nox头像.jpg" alt="Nox" class="header-avatar" id="noxAvatar" />
+      <div class="blush" id="blush"></div>
+    </div>
+    <div class="header-info">
+      <h1 class="header-name">Nox</h1>
+      <div class="status-bar">
+        <span class="status-dot"></span>
+        <span class="status-text" id="statusText">正常</span>
+        <div class="status-dropdown" id="statusDropdown">
+          <div class="status-option" data-status="正常">😐 正常</div>
+          <div class="status-option" data-status="专注">🎯 专注</div>
+          <div class="status-option" data-status="睡着了">💤 睡着了</div>
+          <div class="status-option" data-status="想你">💭 想你</div>
+          <div class="status-option" data-status="...不许说了">😶 ...不许说了</div>
+        </div>
+      </div>
+    </div>
+    <button class="icon-btn" id="settingsToggle" aria-label="设置">⚙️</button>
+    <button class="icon-btn" id="themeToggle" aria-label="切换主题">🌙</button>
+  </header>
+
+  <!-- ===== Chat Messages ===== -->
+  <main class="chat-main" id="chatMain">
+    <div class="messages" id="messages">
+      <!-- rendered by memory.js + app.js -->
+    </div>
+  </main>
+
+  <!-- ===== Breathing Light Circle (background) ===== -->
+  <div class="breath-circle"></div>
+
+  <!-- ===== Input Area ===== -->
+  <footer class="chat-footer">
+    <div class="input-wrapper">
+      <textarea class="chat-input" id="chatInput" rows="1" placeholder="说点什么…"></textarea>
+      <button class="send-btn" id="sendBtn">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="22" y1="2" x2="11" y2="13"></line>
+          <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+        </svg>
+      </button>
+    </div>
+  </footer>
+
+  <!-- ===== Settings Panel ===== -->
+  <div class="settings-overlay" id="settingsOverlay">
+    <div class="settings-panel" id="settingsPanel">
+      <div class="settings-header">
+        <h2>⚙️ 记忆与设置</h2>
+        <button class="icon-btn" id="settingsClose">✕</button>
+      </div>
+
+      <!-- API Key -->
+      <section class="settings-section">
+        <h3>🔑 key</h3>
+        <input type="password" class="settings-input" id="apiKeyInput" placeholder="sk-..." />
+        <button class="settings-btn" id="saveApiKeyBtn">保存</button>
+        <span id="apiKeyStatus" class="settings-status"></span>
+      </section>
+
+      <!-- Long-term memory -->
+      <section class="settings-section">
+        <h3>🧡 我们</h3>
+        <textarea class="settings-textarea" id="personaEditor" rows="6"></textarea>
+        <button class="settings-btn" id="savePersonaBtn">保存</button>
+      </section>
+
+      <section class="settings-section">
+        <h3>📒 记事本</h3>
+        <ul class="fact-list" id="factList"></ul>
+        <div class="fact-add-row">
+          <input type="text" class="settings-input" id="factInput" placeholder="记点什么…" />
+          <button class="settings-btn" id="addFactBtn">添加</button>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <h3>💬 聊天记录</h3>
+        <p class="settings-hint">当前共 <span id="msgCount">0</span> 条消息（上限 100 条）</p>
+        <button class="settings-btn danger" id="clearMessagesBtn">清空</button>
+      </section>
+
+      <section class="settings-section">
+        <h3>🔌 状态</h3>
+        <p class="settings-hint" id="connectionStatus">Nox 当前使用随机台词（未连接 API）</p>
+      </section>
+    </div>
+  </div>
+
+  <script src="memory.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

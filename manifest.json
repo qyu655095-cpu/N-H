@@ -1,0 +1,24 @@
+{
+  "name": "Nox & Hayley",
+  "short_name": "Nox & Hayley",
+  "description": "Nox & Hayley 的聊天小窝",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#6BA5C7",
+  "background_color": "#F0F2F5",
+  "icons": [
+    {
+      "src": "images/Hayley头像.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "images/Hayley头像.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
